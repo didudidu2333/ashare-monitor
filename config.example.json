@@ -1,0 +1,66 @@
+{
+  "window": {
+    "x": 1100,
+    "y": 260,
+    "alpha": 0.92,
+    "topmost": true,
+    "locked": false,
+    "auto_hide": true,
+    "theme": "light"
+  },
+  "settings": {
+    "refresh_seconds": 3,
+    "off_hours_throttle": true,
+    "alerts_enabled": true,
+    "sound_enabled": true,
+    "tick_flash": true,
+    "spike_enabled": true,
+    "spike_window_min": 5,
+    "spike_default_pct": 2.0,
+    "total_loss_alert": null
+  },
+  "stocks": [
+    {
+      "code": "sh000001",
+      "name": "上证指数",
+      "decimals": null,
+      "shares": 0,
+      "cost": 0.0,
+      "alert_enabled": true,
+      "alert_price_above": null,
+      "alert_price_below": null,
+      "alert_loss_cny": null,
+      "alert_profit_cny": null,
+      "spike_pct": null,
+      "note": "大盘风向标"
+    },
+    {
+      "code": "sh600519",
+      "name": "贵州茅台",
+      "decimals": null,
+      "shares": 0,
+      "cost": 0.0,
+      "alert_enabled": true,
+      "alert_price_above": null,
+      "alert_price_below": null,
+      "alert_loss_cny": null,
+      "alert_profit_cny": null,
+      "spike_pct": null,
+      "note": ""
+    },
+    {
+      "code": "sh510300",
+      "name": "沪深300ETF",
+      "decimals": 3,
+      "shares": 0,
+      "cost": 0.0,
+      "alert_enabled": true,
+      "alert_price_above": null,
+      "alert_price_below": null,
+      "alert_loss_cny": null,
+      "alert_profit_cny": null,
+      "spike_pct": null,
+      "note": ""
+    }
+  ]
+}
