@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import font as tkfont, messagebox, ttk
 from urllib.parse import quote
 
 import requests
@@ -57,12 +57,49 @@ MAC_LAUNCH_AGENT = (
     else ""
 )
 FONT_FAMILY = "Microsoft YaHei" if IS_WIN else ("PingFang SC" if IS_MAC else "Sans")
+PREFERRED_FONTS = (
+    [
+        "微软雅黑", "Microsoft YaHei", "黑体", "SimHei", "宋体", "SimSun",
+        "楷体", "KaiTi", "仿宋", "FangSong", "Segoe UI", "Consolas", "Arial",
+    ]
+    if IS_WIN
+    else (
+        ["PingFang SC", "Heiti SC", "Songti SC", "Kaiti SC", "Menlo", "Helvetica Neue"]
+        if IS_MAC
+        else ["Sans", "DejaVu Sans", "Monospace"]
+    )
+)
+FONT_SIZES = [8, 9, 10, 11, 12, 13, 14]
+
+
+def get_available_fonts(root=None):
+    """返回常用字体置顶 + 系统其余已安装字体的列表"""
+    try:
+        raw = sorted({f for f in tkfont.families(root) if f and not f.startswith("@")})
+    except Exception:
+        raw = []
+    raw_set = set(raw)
+    top = [f for f in PREFERRED_FONTS if f in raw_set]
+    rest = [f for f in raw if f not in set(top)]
+    return ["系统默认"] + (top + rest if (top or rest) else PREFERRED_FONTS)
+
+
+def resolve_font_settings(wcfg):
+    fam = (wcfg.get("font_family") or "").strip()
+    if not fam or fam == "系统默认":
+        fam = FONT_FAMILY
+    try:
+        size = int(wcfg.get("font_size") or 9)
+    except (ValueError, TypeError):
+        size = 9
+    size = max(8, min(14, size))
+    return fam, size
 CHROMA_KEY = "#010203"
 SNAP_DIST = 14
 EDGE_SNAP_DIST = 12
 PEEK_PX = 5
 
-# A股红涨绿跌配色（参考 TrafficMonitor 经典皮肤体系，全矢量自适应高分屏）
+# A股红涨绿跌配色（9 套精调矢量皮肤，自适应高分屏）
 THEMES = {
     "light": {
         "name": "暖米极简",
@@ -240,6 +277,8 @@ DEFAULT_CONFIG = {
         "locked": False,
         "auto_hide": True,
         "theme": "light",
+        "font_family": "",
+        "font_size": 9,
     },
     "settings": {
         "refresh_seconds": 3,
@@ -409,7 +448,7 @@ def get_monitor_work_rect(x, y, root=None):
 
 
 def find_snap_target_rects():
-    """查找可磁吸对齐的悬浮窗（Windows: TrafficMonitor / CryptoMonitor）"""
+    """查找可磁吸对齐的同类悬浮窗"""
     if not IS_WIN:
         return []
     rects = []
@@ -418,14 +457,9 @@ def find_snap_target_rects():
     def cb(hwnd, _lparam):
         if not user32.IsWindowVisible(hwnd):
             return True
-        cls = ctypes.create_unicode_buffer(128)
-        user32.GetClassNameW(hwnd, cls, 128)
         title = ctypes.create_unicode_buffer(128)
         user32.GetWindowTextW(hwnd, title, 128)
-        if (
-            title.value in ("TrafficMonitor", "CryptoMonitor")
-            or cls.value.startswith("TrafficMonitor_")
-        ):
+        if title.value == "CryptoMonitor":
             r = RECT()
             user32.GetWindowRect(hwnd, ctypes.byref(r))
             if (r.right - r.left) >= 40 and (r.bottom - r.top) >= 20:
@@ -936,6 +970,31 @@ class ManageDialog(tk.Toplevel):
             width=18,
         ).grid(row=2, column=3, columnspan=2, sticky="w", pady=(6, 0))
 
+        all_fonts = get_available_fonts(self)
+        cur_font = (self.cfg["window"].get("font_family") or "").strip() or "系统默认"
+        if cur_font not in all_fonts:
+            all_fonts.insert(1, cur_font)
+        self.var_g_font = tk.StringVar(value=cur_font)
+        self.var_g_font_size = tk.StringVar(value=str(self.cfg["window"].get("font_size", 9)))
+
+        ttk.Label(gbox, text="显示字体:").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Combobox(
+            gbox,
+            textvariable=self.var_g_font,
+            values=all_fonts,
+            state="readonly",
+            width=16,
+        ).grid(row=3, column=1, columnspan=2, sticky="w", pady=(6, 0))
+
+        ttk.Label(gbox, text="字号:").grid(row=3, column=3, sticky="w", pady=(6, 0))
+        ttk.Combobox(
+            gbox,
+            textvariable=self.var_g_font_size,
+            values=[str(sz) for sz in FONT_SIZES],
+            state="readonly",
+            width=6,
+        ).grid(row=3, column=4, sticky="w", pady=(6, 0))
+
         bottom = ttk.Frame(main)
         bottom.pack(fill="x")
         ttk.Button(bottom, text="取消", command=self.destroy).pack(side="right", padx=(6, 0))
@@ -1176,6 +1235,12 @@ class ManageDialog(tk.Toplevel):
         s["total_loss_alert"] = abs(total_loss) if total_loss is not None else None
         s["refresh_seconds"] = int(max(1, min(60, round(refresh))))
         self.cfg["window"]["theme"] = self._theme_label_to_key.get(self.var_g_theme.get(), "light")
+        chosen_font = self.var_g_font.get().strip()
+        self.cfg["window"]["font_family"] = "" if chosen_font == "系统默认" else chosen_font
+        try:
+            self.cfg["window"]["font_size"] = max(8, min(14, int(self.var_g_font_size.get())))
+        except ValueError:
+            self.cfg["window"]["font_size"] = 9
 
         set_autostart(bool(self.var_g_autostart.get()))
         self.on_save(self.cfg)
@@ -1415,13 +1480,14 @@ class AShareMonitorApp:
         tip.overrideredirect(True)
         tip.attributes("-topmost", True)
         tip.configure(bg=t["tip_border"])
+        font_fam, font_sz = resolve_font_settings(self.cfg["window"])
         lbl = tk.Label(
             tip,
             text="\n".join(lines),
             justify="left",
             bg=t["tip_bg"],
             fg=t["value"],
-            font=(FONT_FAMILY, 8),
+            font=(font_fam, max(8, font_sz - 1)),
             padx=7,
             pady=5,
         )
@@ -1676,6 +1742,23 @@ class AShareMonitorApp:
             )
         menu.add_cascade(label=f"皮肤主题（{THEMES[theme_key]['name']}）", menu=theme_menu)
 
+        cur_font_raw = (self.cfg["window"].get("font_family") or "").strip()
+        cur_font_label = cur_font_raw or "系统默认"
+        cur_font_sz = int(self.cfg["window"].get("font_size") or 9)
+        font_menu = tk.Menu(menu, tearoff=0)
+        quick_fonts = ["系统默认"] + [f for f in PREFERRED_FONTS if f in set(get_available_fonts(self.root))]
+        for fam in quick_fonts:
+            mark = "✓ " if fam == cur_font_label else ""
+            font_menu.add_command(label=f"{mark}{fam}", command=lambda f=fam: self._set_font_family(f))
+        font_menu.add_separator()
+        size_menu = tk.Menu(font_menu, tearoff=0)
+        for sz in FONT_SIZES:
+            mark = "✓ " if sz == cur_font_sz else ""
+            size_menu.add_command(label=f"{mark}{sz} 号", command=lambda v=sz: self._set_font_size(v))
+        font_menu.add_cascade(label=f"字号（当前 {cur_font_sz}）", menu=size_menu)
+        font_menu.add_command(label="更多系统字体...", command=lambda: self._open_manage(0))
+        menu.add_cascade(label=f"字体与字号（{cur_font_label} {cur_font_sz}）", menu=font_menu)
+
         alpha_menu = tk.Menu(menu, tearoff=0)
         cur_alpha = round(float(self.cfg["window"].get("alpha", 0.92)), 2)
         for label, val in [("100%", 1.0), ("92%", 0.92), ("80%", 0.8), ("60%", 0.6), ("40%", 0.4)]:
@@ -1773,6 +1856,17 @@ class AShareMonitorApp:
         self.cfg["window"]["theme"] = theme_key
         self._save_cfg()
         self._render()
+
+    def _set_font_family(self, family):
+        self.cfg["window"]["font_family"] = "" if family == "系统默认" else family
+        self._save_cfg()
+        self._render()
+
+    def _set_font_size(self, size):
+        self.cfg["window"]["font_size"] = max(8, min(14, int(size)))
+        self._save_cfg()
+        self._render()
+        self._update_docked_edge()
 
     def _set_alpha(self, val):
         self.cfg["window"]["alpha"] = val
@@ -1970,7 +2064,7 @@ class AShareMonitorApp:
             if play_sound and settings.get("sound_enabled", True):
                 play_alert_sound(self.root)
 
-    # --- Rendering (TrafficMonitor Twin Style, 红涨绿跌) ---
+    # --- Rendering (红涨绿跌极简圆角卡片) ---
 
     def _draw_rounded_card(self, w, h, r, fill, outline):
         c = self.canvas
@@ -1999,19 +2093,23 @@ class AShareMonitorApp:
         t = THEMES.get(self.cfg["window"].get("theme", "light"), THEMES["light"])
         stocks = self.cfg.get("stocks", [])
 
+        font_fam, font_sz = resolve_font_settings(self.cfg["window"])
+        fs_ratio = font_sz / 9.0
+
         pad_x = self.s(7)
         pad_y = self.s(4)
-        row_h = self.s(23)
-        pnl_h = self.s(16)
-        footer_h = self.s(20)
-        alert_h = self.s(22)
-        width = self.s(182)
+        row_h = self.s(int(round(23 * fs_ratio)))
+        pnl_h = self.s(int(round(16 * fs_ratio)))
+        footer_h = self.s(int(round(20 * fs_ratio)))
+        alert_h = self.s(int(round(22 * fs_ratio)))
+        width = self.s(int(round(182 * fs_ratio)))
 
-        font_main = (FONT_FAMILY, 9)
-        font_val = (FONT_FAMILY, 9)
-        font_pct = (FONT_FAMILY, 8)
-        font_sub = (FONT_FAMILY, 8)
-        font_alert = (FONT_FAMILY, 8, "bold")
+        sub_sz = max(7, font_sz - 1)
+        font_main = (font_fam, font_sz)
+        font_val = (font_fam, font_sz)
+        font_pct = (font_fam, sub_sz)
+        font_sub = (font_fam, sub_sz)
+        font_alert = (font_fam, sub_sz, "bold")
 
         pos_count = 0
         sum_today_pnl = 0.0
@@ -2069,7 +2167,7 @@ class AShareMonitorApp:
         self.row_hitboxes = []
         y = pad_y
         pct_right_x = width - pad_x
-        price_right_x = width - pad_x - self.s(46)
+        price_right_x = width - pad_x - self.s(int(round(46 * fs_ratio)))
 
         for idx, st in enumerate(stocks):
             code = normalize_stock_code(st.get("code"))

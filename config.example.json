@@ -6,7 +6,9 @@
     "topmost": true,
     "locked": false,
     "auto_hide": true,
-    "theme": "light"
+    "theme": "light",
+    "font_family": "",
+    "font_size": 9
   },
   "settings": {
     "refresh_seconds": 3,
